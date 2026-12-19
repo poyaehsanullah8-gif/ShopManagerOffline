@@ -1,0 +1,172 @@
+<!DOCTYPE html>
+<html lang="fa" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#12274a"><title>مدیریت فروشگاه</title><link rel="manifest" href="manifest.json">
+<style>
+:root{--navy:#12274a;--bg:#f3f5f9;--line:#e2e6ee;--mut:#6b7587;--ok:#1a9d55;--okbg:#e4f6ec;--bad:#d63a3a;--badbg:#fde8e8;--warn:#c47f00;--warnbg:#fff3d9}
+*{box-sizing:border-box;margin:0}
+body{font-family:"Segoe UI",Tahoma,"Noto Naskh Arabic","Noto Sans Arabic",system-ui,sans-serif;background:var(--bg);color:#1b2333;padding-bottom:70px;line-height:1.6}
+header{position:sticky;top:0;z-index:5;background:var(--navy);color:#fff;padding:13px 16px}header h1{font-size:1.25rem}
+main{padding:14px;max-width:800px;margin:auto}
+nav{position:fixed;bottom:0;inset-inline:0;display:flex;background:#fff;border-top:1px solid var(--line);z-index:5}
+nav a{flex:1;text-align:center;padding:7px 0;text-decoration:none;color:var(--mut);font-size:.66rem}nav a i{display:block;font-style:normal;font-size:1.2rem}nav a.on{color:var(--navy);font-weight:700;background:#eef2f9;border-top:3px solid var(--navy)}
+.card{background:#fff;border:1px solid var(--line);border-radius:14px;padding:12px;margin-bottom:10px}
+.stats{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:10px}.stats .card{margin:0;text-align:center;padding:10px 4px}.stats b{display:block;font-size:1.2rem;color:var(--navy)}.stats small{color:var(--mut)}
+.item{display:flex;gap:10px;align-items:center;cursor:pointer;justify-content:space-between}.item .tx{flex:1;min-width:0}.item small{color:var(--mut)}
+.badge{border-radius:20px;padding:1px 10px;font-size:.8rem;font-weight:600;white-space:nowrap}.ok{background:var(--okbg);color:var(--ok)}.bad{background:var(--badbg);color:var(--bad)}.warn{background:var(--warnbg);color:var(--warn)}
+input,select,textarea{width:100%;font:inherit;padding:10px;border:1px solid var(--line);border-radius:10px;background:#fff;color:#1b2333}
+label{display:block;margin-bottom:10px;font-size:.9rem;color:var(--mut)}label input,label select,label textarea{margin-top:3px}
+.btn{font:inherit;border:0;border-radius:10px;padding:10px 16px;background:var(--navy);color:#fff;text-decoration:none;display:inline-block;text-align:center;cursor:pointer}.btn.g{background:var(--ok)}.btn.r{background:var(--bad)}.btn.l{background:#e8edf5;color:var(--navy)}.btn.b{display:block;margin-top:8px}
+.row{display:flex;gap:8px;margin:10px 0}.row>*{flex:1}.two{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:8px 0}
+.chips{display:flex;gap:6px;margin:8px 0}.chips button{flex:1;border:1px solid var(--line);background:#fff;border-radius:20px;padding:6px;font:inherit}.chips .on{background:var(--navy);color:#fff}
+.kv{display:flex;justify-content:space-between;gap:10px;padding:6px 0;border-bottom:1px dashed var(--line)}.kv span:first-child{color:var(--mut)}
+.empty{text-align:center;color:var(--mut);padding:24px 0}h2{font-size:1.05rem;margin:14px 0 8px;color:var(--navy)}
+.modal{position:fixed;inset:0;background:#0008;z-index:20;display:flex;align-items:center;justify-content:center;padding:20px}.modal .box{background:#fff;border-radius:14px;padding:16px;width:100%;max-width:380px}
+#toast{position:fixed;bottom:80px;inset-inline:16px;margin:auto;max-width:360px;background:var(--navy);color:#fff;padding:10px;border-radius:12px;text-align:center;z-index:30}
+.ltr{direction:ltr;unicode-bidi:embed}.tot{background:#eef2f9;font-weight:700}
+</style></head><body>
+<header><h1 id="t">داشبورد</h1></header><main id="app"></main>
+<nav><a href="#/" id="n1"><i>🏠</i>داشبورد</a><a href="#/products" id="n2"><i>📦</i>کالاها</a><a href="#/sales" id="n3"><i>🧾</i>فروش</a><a href="#/purchases" id="n4"><i>🛒</i>خرید</a><a href="#/requests" id="n5"><i>🔔</i>درخواست‌ها</a><a href="#/more" id="n6"><i>☰</i>بیشتر</a></nav>
+<div id="toast" hidden></div><input type="file" id="imf" accept=".json" hidden>
+<script>
+'use strict';
+const DB=(()=>{let db;const ST=['products','parties','invoices','expenses','requests','meta'],DATA=['products','parties','invoices','requests'];
+const open=()=>new Promise((res,rej)=>{const r=indexedDB.open('shop-pm',2);r.onupgradeneeded=()=>ST.forEach(s=>{if(!r.result.objectStoreNames.contains(s))r.result.createObjectStore(s,s==='meta'?{keyPath:'key'}:{keyPath:'id',autoIncrement:true})});r.onsuccess=()=>{db=r.result;res()};r.onerror=()=>rej(r.error)});
+const tx=(st,m,f)=>new Promise((res,rej)=>{const t=db.transaction(st,m);let o;const q=f(t);if(q)q.onsuccess=()=>o=q.result;t.oncomplete=()=>res(o);t.onerror=t.onabort=()=>rej(t.error||new Error('fail'))});
+return{open,all:s=>tx(s,'readonly',t=>t.objectStore(s).getAll()),get:(s,k)=>tx(s,'readonly',t=>t.objectStore(s).get(k)),put:(s,v)=>tx(s,'readwrite',t=>t.objectStore(s).put(v)),del:(s,k)=>tx(s,'readwrite',t=>t.objectStore(s).delete(k)),
+putMany:(s,a)=>tx(s,'readwrite',t=>{a.forEach(v=>t.objectStore(s).put(v))}),
+replaceAll:d=>tx(DATA,'readwrite',t=>{DATA.forEach(s=>{const o=t.objectStore(s);o.clear();(d[s]||[]).forEach(v=>o.put(v))})})}})();
+const $=s=>document.querySelector(s);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const fmt=n=>Number(n||0).toLocaleString('fa-IR',{maximumFractionDigits:2});
+const money=n=>fmt(n)+' افغانی';
+const fd=d=>d?new Date(d).toLocaleDateString('fa-u-ca-persian'):'—';
+const today=()=>new Date().toISOString().slice(0,10);
+const norm=s=>String(s||'').toLowerCase().replace(/ي/g,'ی').replace(/ك/g,'ک');
+let P=[],PT=[],INV=[],RQ=[],ST={},CFG={},IF={sale:{q:'',due:false},purchase:{q:'',due:false}},PQ={q:'',low:false};
+const prod=id=>P.find(p=>p.id==id),party=id=>PT.find(p=>p.id==id),pname=id=>(party(id)||{}).name||'مشتری نقدی',bal=v=>v.total-v.paid;
+function calc(){ST={};P.forEach(p=>ST[p.id]=+p.opening||0);INV.forEach(v=>v.items.forEach(i=>{if(i.pid in ST)ST[i.pid]+=(v.type==='purchase'?1:-1)*i.qty}))}
+async function load(){[P,PT,INV,RQ]=await Promise.all(['products','parties','invoices','requests'].map(DB.all));const c=await DB.get('meta','cfg');if(c)CFG=c.value;calc()}
+function toast(m){const t=$('#toast');t.textContent=m;t.hidden=false;clearTimeout(toast.k);toast.k=setTimeout(()=>t.hidden=true,2800)}
+function modal(msg,ok,input,cls){return new Promise(r=>{const m=document.createElement('div');m.className='modal';m.innerHTML=`<div class="box"><p style="white-space:pre-line">${esc(msg)}</p>${input!==undefined?`<input id="mi" type="number" min="0" step="any" value="${input}" style="margin-top:8px">`:''}<div class="row"><button class="btn ${cls||(input!==undefined?'g':'r')}" id="y">${esc(ok)}</button><button class="btn l" id="n">${cls?'بستن':'انصراف'}</button></div></div>`;document.body.append(m);
+ m.querySelector('#y').onclick=()=>{const v=input!==undefined?+m.querySelector('#mi').value:1;m.remove();r(v)};m.querySelector('#n').onclick=()=>{m.remove();r(input!==undefined?null:0)}})}
+const ask=(m,ok='حذف')=>modal(m,ok);
+const I=(l,n,v='',a='')=>`<label>${l}<input name="${n}" value="${esc(v)}" ${a}></label>`;
+const SEL=(l,n,o,v,a='')=>`<label>${l}<select name="${n}" ${a}>${o.map(([k,t])=>`<option value="${esc(k)}" ${String(k)===String(v)?'selected':''}>${esc(t)}</option>`).join('')}</select></label>`;
+const TA=(l,n,v='')=>`<label>${l}<textarea name="${n}" rows="2">${esc(v)}</textarea></label>`;
+const kv=(a,b)=>`<div class="kv"><span>${a}</span><span>${b||'—'}</span></div>`;
+const go=h=>`onclick="location.hash='${h}'"`;
+function dl(name,blob){const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;document.body.append(a);a.click();setTimeout(()=>a.remove(),1500)}
+const stBadge=p=>{const s=ST[p.id];return s<=0?'<span class="badge bad">ناموجود</span>':s<=(+p.min||0)?'<span class="badge warn">نیاز به سفارش</span>':'<span class="badge ok">موجود</span>'};
+
+/* ---- Requests: customers who want a machine you don't have yet ---- */
+const toks=s=>norm(s).split(/[\s\-_/،,.]+/).filter(w=>w.length>1);
+const matches=(r,p)=>{const t=toks(r.item);return t.length>0&&t.every(w=>norm(p.name+' '+p.brand+' '+p.cat).includes(w))};
+const readyProds=r=>r.status==='waiting'?P.filter(p=>ST[p.id]>0&&matches(r,p)):[];
+/* alert: a product just added/purchased matches a waiting request */
+async function notify(pids){const L=new Set();RQ.filter(r=>r.status==='waiting').forEach(r=>P.filter(p=>pids.includes(p.id)&&ST[p.id]>0&&matches(r,p)).forEach(p=>L.add(`✅ «${p.name}» را داری و مشتری «${pname(r.customerId)}» آن را می‌خواهد`)));
+ if(L.size&&await modal([...L].join('\n'),'دیدن درخواست‌ها',undefined,'g'))location.hash='#/requests'}
+function requests(){const w=RQ.filter(r=>r.status==='waiting'),rd=w.filter(r=>readyProds(r).length),pe=w.filter(r=>!readyProds(r).length),dn=RQ.filter(r=>r.status==='done');
+ const card=r=>{const rp=readyProds(r);return`<div class="card item" ${go('#/req-edit/'+r.id)}><div class="tx"><b>${esc(r.item)}</b><br><small>مشتری: ${esc(pname(r.customerId))} · ${fd(r.date)}</small>${r.details?`<br><small>${esc(r.details)}</small>`:''}${rp.length?`<br><small style="color:var(--ok)">موجود در انبار: ${esc(rp.map(p=>p.name).join('، '))}</small>`:''}</div>${rp.length?'<span class="badge ok">موجود شد ✅</span>':r.status==='done'?'<span class="badge">انجام شد</span>':'<span class="badge warn">در انتظار</span>'}</div>`};
+ return{t:'درخواست‌ها',n:5,h:`<a class="btn g b" style="margin:0 0 10px" href="#/req-new">+ درخواست جدید مشتری</a>${rd.length?`<h2>موجود شد، آماده تحویل</h2>${rd.map(card).join('')}`:''}<h2>در انتظار (ماشینی که هنوز نداری)</h2>${pe.map(card).join('')||'<div class="empty">درخواستی در انتظار نیست</div>'}${dn.length?`<h2>انجام‌شده</h2>${dn.map(card).join('')}`:''}`}}
+function reqForm(id){const e=id?RQ.find(x=>x.id==id):null,x=e||{status:'waiting'},cs=PT.filter(p=>p.type==='customer');
+ return{t:e?'ویرایش درخواست':'درخواست جدید',n:5,h:`<form id="fm" class="card">${SEL('مشتری *','customerId',[['','— انتخاب —'],...cs.map(c=>[c.id,c.name])],x.customerId,'required')}<small><a href="#/party-new/customer">+ مشتری جدید</a></small>
+ ${I('ماشین یا کالای درخواستی *','item',x.item,'required placeholder="مثلاً: ماشین خرادی"')}${TA('توضیحات (اندازه، مدل...)','details',x.details)}
+ ${e?SEL('وضعیت','status',[['waiting','در انتظار'],['done','انجام شد']],x.status):''}
+ <div class="row"><button class="btn g">ذخیره</button>${e?'<button type="button" class="btn r" id="dl">حذف</button>':''}<a class="btn l" href="#/requests">انصراف</a></div></form>`,
+ bind(){$('#fm').onsubmit=async ev=>{ev.preventDefault();const d=Object.fromEntries(new FormData(ev.target));if(!d.customerId)return toast('مشتری را انتخاب کنید');if(!d.item.trim())return toast('نام کالا الزامی است');
+   const k=await DB.put('requests',{...(e||{date:today()}),...d,customerId:+d.customerId,item:d.item.trim(),status:d.status||'waiting'});await load();toast('ذخیره شد');location.hash='#/requests';
+   const r=RQ.find(q=>q.id===(e?e.id:k));if(r&&readyProds(r).length)notify(readyProds(r).map(p=>p.id))};
+  if(e)$('#dl').onclick=async()=>{if(await ask('این درخواست حذف شود؟')){await DB.del('requests',e.id);await load();location.hash='#/requests'}}}}}
+
+/* ---- Dashboard ---- */
+function dash(){const S=INV.filter(v=>v.type==='sale'),Bu=INV.filter(v=>v.type==='purchase'),sum=(a,f)=>a.reduce((x,y)=>x+f(y),0),low=P.filter(p=>ST[p.id]<=(+p.min||0)),w=RQ.filter(r=>r.status==='waiting'),rd=w.filter(r=>readyProds(r).length);
+ const cards=[['تعداد کالاها',fmt(P.length)],['ارزش موجودی',money(sum(P,p=>Math.max(0,ST[p.id])*p.buy))],['مجموع فروش',money(sum(S,v=>v.total))],['مطالبات مشتریان',money(sum(S,bal))],['مجموع خرید',money(sum(Bu,v=>v.total))],['بدهی به تأمین‌کنندگان',money(sum(Bu,bal))]];
+ return{t:'داشبورد',n:1,h:`${rd.length?`<div class="card item" style="background:var(--okbg)" ${go('#/requests')}><b>🔔 ${fmt(rd.length)} درخواست مشتری آماده تحویل است</b></div>`:''}
+ <div class="stats">${cards.map(([a,b])=>`<div class="card"><b>${b}</b><small>${a}</small></div>`).join('')}<div class="card" ${go('#/requests')}><b>${fmt(w.length-rd.length)}</b><small>درخواست در انتظار</small></div></div>
+ <h2>کالاهای نیازمند سفارش</h2>${low.map(p=>`<div class="card item" ${go('#/p-edit/'+p.id)}><div class="tx"><b>${esc(p.name)}</b></div><span class="badge ${ST[p.id]<=0?'bad':'warn'}">موجودی: ${fmt(ST[p.id])}</span></div>`).join('')||'<div class="empty">همه کالاها کافی است</div>'}
+ <div class="row"><a class="btn g" href="#/inv-new/sale">+ فروش</a><a class="btn" href="#/inv-new/purchase">+ خرید</a></div>`}}
+
+/* ---- Products ---- */
+function products(){return{t:'کالاها',n:2,h:`<input id="q" type="search" placeholder="جستجوی کالا" value="${esc(PQ.q)}"><div class="chips" id="ch"><button data-k="0" class="${PQ.low?'':'on'}">همه</button><button data-k="1" class="${PQ.low?'on':''}">نیاز به سفارش</button></div><div id="l"></div><a class="btn g b" href="#/p-new">+ کالای جدید</a>`,
+ bind(){const draw=()=>{const q=norm(PQ.q);$('#l').innerHTML=P.filter(p=>(!q||norm(p.name+' '+p.brand+' '+p.cat).includes(q))&&(!PQ.low||ST[p.id]<=(+p.min||0))).map(p=>`<div class="card item" ${go('#/p-edit/'+p.id)}><div class="tx"><b>${esc(p.name)}</b><br><small>${esc(p.brand)} · خرید ${fmt(p.buy)} · فروش ${fmt(p.sell)}</small></div><div style="text-align:left">${stBadge(p)}<br><small>موجودی: ${fmt(ST[p.id])}</small></div></div>`).join('')||'<div class="empty">کالایی یافت نشد</div>'};
+  $('#q').oninput=e=>{PQ.q=e.target.value;draw()};$('#ch').onclick=e=>{if(e.target.dataset.k){PQ.low=e.target.dataset.k==='1';route()}};draw()}}}
+function pForm(id){const e=id?prod(id):null,p=e||{opening:0,min:1,buy:0,sell:0};
+ return{t:e?'ویرایش کالا':'کالای جدید',n:2,h:`<form id="fm" class="card">${I('نام محصول *','name',p.name,'required')}${I('برند / مدل','brand',p.brand)}${TA('توضیحات','cat',p.cat)}
+ <div class="two">${I('موجودی فعلی / اول دوره','opening',p.opening,'type="number" min="0" step="any"')}${I('حداقل موجودی','min',p.min,'type="number" min="0" step="any"')}</div>
+ <div class="two">${I('قیمت خرید','buy',p.buy,'type="number" min="0" step="any"')}${I('قیمت فروش','sell',p.sell,'type="number" min="0" step="any"')}</div>
+ ${e?`<div class="card tot">موجودی فعلی: ${fmt(ST[e.id])} (اول دوره + خرید − فروش)</div>`:''}
+ <div class="row"><button class="btn g">ذخیره</button>${e?'<button type="button" class="btn r" id="dl">حذف</button>':''}<a class="btn l" href="#/products">انصراف</a></div></form>`,
+ bind(){$('#fm').onsubmit=async ev=>{ev.preventDefault();const d=Object.fromEntries(new FormData(ev.target));if(!d.name.trim())return toast('نام الزامی است');
+   const k=await DB.put('products',{...(e||{}),...d,name:d.name.trim(),opening:+d.opening||0,min:+d.min||0,buy:+d.buy||0,sell:+d.sell||0});await load();toast('ذخیره شد');location.hash='#/products';notify([e?e.id:k])};
+  if(e)$('#dl').onclick=async()=>{if(INV.some(v=>v.items.some(i=>i.pid==e.id)))return toast('این کالا در فاکتورها استفاده شده و حذف نمی‌شود');if(await ask(`کالای «${e.name}» حذف شود؟`)){await DB.del('products',e.id);await load();location.hash='#/products'}}}}}
+
+/* ---- Invoices ---- */
+function invList(type){const sale=type==='sale',f=IF[type];
+ return{t:sale?'فروش':'خرید',n:sale?3:4,h:`<input id="q" type="search" placeholder="جستجوی شماره یا نام" value="${esc(f.q)}"><div class="chips" id="ch"><button data-k="0" class="${f.due?'':'on'}">همه</button><button data-k="1" class="${f.due?'on':''}">دارای مانده</button></div><div id="l"></div><a class="btn g b" href="#/inv-new/${type}">+ ${sale?'فروش':'خرید'} جدید</a>`,
+ bind(){const draw=()=>{const q=norm(f.q);$('#l').innerHTML=INV.filter(v=>v.type===type&&(!q||norm(v.number+' '+pname(v.partyId)).includes(q))&&(!f.due||bal(v)>0)).sort((a,b)=>b.id-a.id).map(v=>`<div class="card item" ${go('#/inv/'+v.id)}><div class="tx"><b>${esc(v.number)}</b> · ${esc(pname(v.partyId))}<br><small>${fd(v.date)}</small></div><div style="text-align:left"><b>${money(v.total)}</b><br>${bal(v)>0?`<span class="badge bad">مانده ${fmt(bal(v))}</span>`:'<span class="badge ok">تسویه</span>'}</div></div>`).join('')||'<div class="empty">فاکتوری ثبت نشده</div>'};
+  $('#q').oninput=e=>{f.q=e.target.value;draw()};$('#ch').onclick=e=>{if(e.target.dataset.k){f.due=e.target.dataset.k==='1';route()}};draw()}}}
+function invForm(type){const sale=type==='sale',ps=PT.filter(x=>x.type===(sale?'customer':'supplier'));
+ const nxt=(sale?'S-':'P-')+(Math.max(0,...INV.filter(v=>v.type===type).map(v=>parseInt(String(v.number).replace(/\D/g,''))||0))+1);
+ const opts=P.map(p=>`<option value="${p.id}">${esc(p.name)} (موجودی ${fmt(ST[p.id])})</option>`).join('');
+ return{t:sale?'فروش جدید':'خرید جدید',n:sale?3:4,h:P.length?`<form id="fm" class="card">${I('تاریخ','date',today(),'type="date" required')}
+ ${SEL(sale?'مشتری (اختیاری)':'تأمین‌کننده (اختیاری)','partyId',[['','— انتخاب نشده —'],...ps.map(x=>[x.id,x.name])],'')}<small><a href="#/party-new/${sale?'customer':'supplier'}">+ ${sale?'مشتری':'تأمین‌کننده'} جدید</a></small>
+ <h2>اقلام</h2><div id="its"></div><button type="button" class="btn l" id="add">+ افزودن کالا</button>
+ ${I('مبلغ پرداخت‌شده','paid',0,'type="number" min="0" step="any"')}<div class="card tot" id="tt"></div><button type="button" class="btn l b" id="full">پرداخت کامل مبلغ</button>
+ <div class="row"><button class="btn g">ثبت</button><a class="btn l" href="#/${sale?'sales':'purchases'}">انصراف</a></div></form>`:'<div class="empty">ابتدا کالا ثبت کنید</div>',
+ bind(){if(!P.length)return;const its=$('#its');let tot=0;
+  const rows=()=>[...its.children].map(d=>({pid:+d.querySelector('.pid').value,qty:+d.querySelector('.q').value||0,price:+d.querySelector('.pr').value||0}));
+  const upd=()=>{tot=rows().reduce((a,i)=>a+i.qty*i.price,0);$('#tt').innerHTML=`مبلغ کل: ${money(tot)}<br>مانده: ${money(tot-(+$('#fm').paid.value||0))}`};
+  const add=()=>{const d=document.createElement('div');d.className='card';d.innerHTML=`<select class="pid">${opts}</select><div class="two"><input class="q" type="number" min="1" step="1" value="1"><input class="pr" type="number" min="0" step="any" placeholder="قیمت واحد"></div><button type="button" class="btn r x">حذف ردیف</button>`;
+   d.querySelector('.pid').onchange=()=>{const p=prod(d.querySelector('.pid').value);d.querySelector('.pr').value=sale?p.sell:p.buy;upd()};d.querySelector('.x').onclick=()=>{d.remove();upd()};its.append(d);d.querySelector('.pid').onchange()};
+  $('#add').onclick=add;$('#fm').oninput=upd;$('#full').onclick=()=>{$('#fm').paid.value=tot;upd()};add();
+  $('#fm').onsubmit=async ev=>{ev.preventDefault();const f=ev.target,items=rows().map(i=>({...i,name:prod(i.pid).name}));upd();
+   if(!items.length)return toast('حداقل یک کالا لازم است');if(items.some(i=>!(i.qty>=1)||i.price<0))return toast('تعداد و قیمت را بررسی کنید');
+   if(sale){const need={};items.forEach(i=>need[i.pid]=(need[i.pid]||0)+i.qty);for(const k in need)if(need[k]>ST[k])return toast(`موجودی «${prod(k).name}» کافی نیست (موجود: ${fmt(ST[k])})`)}
+   const paid=+f.paid.value||0;if(paid<0||paid>tot)return toast('مبلغ پرداخت‌شده باید بین صفر و مبلغ کل باشد');
+   const k=await DB.put('invoices',{type,number:nxt,date:f.date.value,partyId:f.partyId.value?+f.partyId.value:'',items,total:tot,paid,createdAt:Date.now()});
+   await load();toast(sale?'ثبت شد و از موجودی کم شد':'ثبت شد و به موجودی اضافه شد');location.hash='#/inv/'+k;if(!sale)notify(items.map(i=>i.pid))}}}}
+function invDetail(id){const v=INV.find(x=>x.id==id);if(!v)return{t:'فاکتور',h:'<div class="empty">پیدا نشد</div>'};const sale=v.type==='sale';
+ return{t:(sale?'فروش ':'خرید ')+v.number,n:sale?3:4,h:`<div class="card">${kv(sale?'مشتری':'تأمین‌کننده',esc(pname(v.partyId)))}${kv('تاریخ',fd(v.date))}</div>
+ ${v.items.map(i=>`<div class="card"><b>${esc(i.name)}</b><br>${fmt(i.qty)} × ${money(i.price)} = <b>${money(i.qty*i.price-(i.disc||0))}</b></div>`).join('')}
+ <div class="card">${kv('مبلغ کل',`<b>${money(v.total)}</b>`)}${kv('پرداخت‌شده',money(v.paid))}${kv('مانده',`<b style="color:${bal(v)>0?'var(--bad)':'var(--ok)'}">${money(bal(v))}</b>`)}</div>
+ <div class="row">${bal(v)>0?'<button class="btn g" id="pay">ثبت پرداخت</button>':''}<button class="btn r" id="dl">حذف</button></div>`,
+ bind(){if($('#pay'))$('#pay').onclick=async()=>{const a=await modal(`مبلغ پرداخت (حداکثر ${fmt(bal(v))}):`,'ثبت',bal(v));if(a===null)return;if(!(a>0&&a<=bal(v)))return toast('مبلغ نامعتبر');v.paid+=a;await DB.put('invoices',v);await load();toast('پرداخت ثبت شد');route()};
+  $('#dl').onclick=async()=>{if(!sale){const t={};v.items.forEach(i=>t[i.pid]=(t[i.pid]||0)+i.qty);for(const k in t)if(ST[k]-t[k]<0)return toast('با حذف این خرید، موجودی منفی می‌شود')}
+   if(await ask(sale?'حذف شود؟ تعداد اقلام به موجودی برمی‌گردد.':'حذف شود؟ اقلام آن از موجودی کم می‌شود.')){await DB.del('invoices',v.id);await load();toast('حذف شد');location.hash=sale?'#/sales':'#/purchases'}}}}}
+
+/* ---- Parties ---- */
+const PTN={customer:['مشتریان','مشتری'],supplier:['تأمین‌کنندگان','تأمین‌کننده']};
+function parties(type){const [pl,sg]=PTN[type],it=type==='customer'?'sale':'purchase';
+ return{t:pl,n:6,h:`<input id="q" type="search" placeholder="جستجو"><div id="l" style="margin-top:10px"></div><a class="btn g b" href="#/party-new/${type}">+ ${sg} جدید</a>`,
+ bind(){const draw=()=>{const q=norm($('#q').value);$('#l').innerHTML=PT.filter(x=>x.type===type&&(!q||norm(x.name+' '+x.phone).includes(q))).map(x=>{const b=INV.filter(v=>v.type===it&&v.partyId==x.id).reduce((a,v)=>a+bal(v),0);return`<div class="card item" ${go('#/party/'+x.id)}><div class="tx"><b>${esc(x.name)}</b><br><small class="ltr">${esc(x.phone)}</small></div>${b>0?`<span class="badge bad">مانده: ${fmt(b)}</span>`:''}</div>`}).join('')||'<div class="empty">موردی ثبت نشده</div>'};$('#q').oninput=draw;draw()}}}
+function partyDetail(id){const x=party(id);if(!x)return{t:'',h:''};const it=x.type==='customer'?'sale':'purchase',vs=INV.filter(v=>v.type===it&&v.partyId==x.id).sort((a,b)=>b.id-a.id),rs=RQ.filter(r=>r.customerId==x.id&&r.status==='waiting');
+ return{t:x.name,n:6,h:`<div class="card">${kv('تلفن',x.phone?`<a class="ltr" href="tel:${esc(x.phone)}">${esc(x.phone)}</a>`:'')}${kv('مانده حساب',`<b>${money(vs.reduce((a,v)=>a+bal(v),0))}</b>`)}</div>
+ ${rs.length?`<h2>درخواست‌های در انتظار</h2>${rs.map(r=>`<div class="card item" ${go('#/req-edit/'+r.id)}>${esc(r.item)}</div>`).join('')}`:''}
+ <h2>فاکتورها</h2>${vs.map(v=>`<div class="card item" ${go('#/inv/'+v.id)}><span>${esc(v.number)} · ${fd(v.date)}</span><b>${money(v.total)}</b></div>`).join('')||'<div class="empty">فاکتوری نیست</div>'}
+ <div class="row"><a class="btn" href="#/party-edit/${x.id}">ویرایش</a><button class="btn r" id="dl">حذف</button></div>`,
+ bind(){$('#dl').onclick=async()=>{if(vs.length||RQ.some(r=>r.customerId==x.id))return toast('این مورد فاکتور یا درخواست دارد و حذف نمی‌شود');if(await ask(`«${x.name}» حذف شود؟`)){await DB.del('parties',x.id);await load();location.hash='#/parties/'+x.type}}}}}
+function partyForm(a,isEdit){const e=isEdit?party(a):null,type=e?e.type:a,x=e||{};
+ return{t:e?'ویرایش':PTN[type][1]+' جدید',n:6,h:`<form id="fm" class="card">${I('نام *','name',x.name,'required')}${I('شماره تماس','phone',x.phone,'type="tel" dir="ltr"')}<div class="row"><button class="btn g">ذخیره</button><a class="btn l" href="#/parties/${type}">انصراف</a></div></form>`,
+ bind(){$('#fm').onsubmit=async ev=>{ev.preventDefault();const d=Object.fromEntries(new FormData(ev.target));if(!d.name.trim())return toast('نام الزامی است');const k=await DB.put('parties',{...(e||{}),...d,name:d.name.trim(),type});await load();toast('ذخیره شد');location.hash='#/party/'+(e?e.id:k)}}}}
+
+/* ---- More / Backup ---- */
+const lk=(h,t)=>`<a class="card item" style="text-decoration:none;color:inherit" href="${h}">${t}</a>`;
+const more=()=>({t:'بیشتر',n:6,h:lk('#/parties/customer','👤 مشتریان')+lk('#/parties/supplier','🏬 تأمین‌کنندگان')+lk('#/backup','💾 پشتیبان‌گیری')});
+function backup(){return{t:'پشتیبان‌گیری',n:6,h:`<div class="card">${kv('آخرین پشتیبان',CFG.lastBackup?fd(CFG.lastBackup):'هرگز')}<div class="row"><button class="btn g" id="ex">دریافت فایل پشتیبان</button><button class="btn l" id="im">بازیابی از فایل</button></div></div>
+ <div class="card" style="background:var(--warnbg)">اطلاعات هر دستگاه فقط روی همان دستگاه ذخیره می‌شود و با دستگاه‌های دیگر همگام نمی‌شود. برای انتقال بین همکاران از فایل پشتیبان استفاده کنید و آن را در جای امن نگه دارید.</div>`,
+ bind(){$('#ex').onclick=async()=>{dl(`backup-${today()}.json`,new Blob([JSON.stringify({app:'shop-pm',products:P,parties:PT,invoices:INV,requests:RQ})],{type:'application/json'}));CFG.lastBackup=new Date().toISOString();await DB.put('meta',{key:'cfg',value:CFG});toast('فایل پشتیبان ساخته شد');route()};$('#im').onclick=()=>$('#imf').click()}}}
+$('#imf').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;let d;try{d=JSON.parse(await f.text())}catch{return toast('فایل معتبر نیست')}
+ if(d.app!=='shop-pm'||!d.products||!d.parties||!d.invoices)return toast('فایل پشتیبان این برنامه نیست');
+ if(!await modal('با بازیابی، تمام اطلاعات فعلی این دستگاه جایگزین می‌شود. ادامه می‌دهید؟','بازیابی'))return;
+ await DB.replaceAll(d);await load();toast('بازیابی انجام شد');route()};
+
+/* ---- router ---- */
+function route(){const[k,a]=location.hash.replace(/^#\/?/,'').split('/');
+ const R={'':dash,products,'p-new':()=>pForm(),'p-edit':pForm,sales:()=>invList('sale'),purchases:()=>invList('purchase'),'inv-new':invForm,inv:invDetail,requests,'req-new':()=>reqForm(),'req-edit':reqForm,more,backup,parties,party:partyDetail,'party-new':a=>partyForm(a),'party-edit':a=>partyForm(a,1)};
+ const v=(R[k]||dash)(a);$('#t').textContent=v.t;$('#app').innerHTML=v.h;v.bind&&v.bind();for(let i=1;i<=6;i++)$('#n'+i).className=(v.n||1)===i?'on':'';scrollTo(0,0)}
+(async()=>{try{await DB.open();
+  if(!(await DB.get('meta','seeded'))){await DB.putMany('products',[{name:'ماشین خرادی',cat:'خرادی هشت فوت نو با گلوگی چهار و نیم انچ',brand:'پاکستانی',opening:5,min:3,buy:380000,sell:430000},{name:'ماشین برمه',cat:'برمه بزرگ سرخ کاری',brand:'پاکستانی',opening:3,min:1,buy:90000,sell:110000}]);await DB.put('meta',{key:'seeded',value:1})}
+  await load()}catch{$('#app').innerHTML='<div class="card bad">ذخیره‌سازی در این محیط ممکن نیست. فایل را در مرورگر کروم باز کنید.</div>';return}
+ if(navigator.storage&&navigator.storage.persist)navigator.storage.persist();addEventListener('hashchange',route);route();
+ if('serviceWorker'in navigator)navigator.serviceWorker.register('service-worker.js').catch(()=>{})})();
+</script></body></html>
